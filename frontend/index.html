@@ -411,7 +411,7 @@
         // ============================================================
         function connect() {
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-            const wsUrl = `${protocol}//${window.location.hostname}:8000/ws/realtime`;
+            const wsUrl = `${protocol}//${window.location.host}/ws/realtime`;
             
             state.ws = new WebSocket(wsUrl);
             
@@ -670,7 +670,7 @@
             formData.append('file', file);
             
             try {
-                const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                const res = await fetch(`${window.location.origin}/api/upload`, { method: 'POST', body: formData });
                 const data = await res.json();
                 addMessage('system', `📎 Uploaded: ${file.name}`);
             } catch (err) {
@@ -694,7 +694,7 @@
         // ============================================================
         async function refreshAgents() {
             try {
-                const res = await fetch('/api/agents');
+                const res = await fetch(`${window.location.origin}/api/agents`);
                 const data = await res.json();
                 state.agents = data.agents;
                 renderAgents();
