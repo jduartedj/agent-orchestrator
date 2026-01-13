@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent Orchestrator</title>
+    <style>
+        :root {
+            --bg-primary: #1a1a2e;
+            --bg-secondary: #16213e;
+            --bg-tertiary: #0f3460;
+            --accent: #e94560;
+            --text-primary: #eee;
+            --text-secondary: #aaa;
+            --success: #00d26a;
+            --warning: #ffc107;
+        }
+        
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        header {
+            background: var(--bg-secondary);
+            padding: 1rem 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--bg-tertiary);
+        }
+        
+        header h1 {
+            font-size: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .status-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--warning);
+        }
+        
+        .status-indicator.connected { background: var(--success); }
+        
+        .main-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+        
+        /* Chat Area */
+        .chat-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 1rem;
+        }
+        
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        
+        .message {
+            max-width: 80%;
+            padding: 1rem;
+            border-radius: 1rem;
+            animation: fadeIn 0.3s ease;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .message.user {
+            align-self: flex-end;
+            background: var(--bg-tertiary);
+        }
+        
+        .message.assistant {
+            align-self: flex-start;
+            background: var(--bg-secondary);
+            border: 1px solid var(--bg-tertiary);
+        }
+        
+        .message.system {
+            align-self: center;
+            background: transparent;
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+        }
+        
+        .message .transcript {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-top: 0.5rem;
+            font-style: italic;
+        }
+        
+        /* Drop Zone */
+        .drop-zone {
+            border: 2px dashed var(--bg-tertiary);
+            border-radius: 1rem;
+            padding: 2rem;
+            text-align: center;
+            margin-bottom: 1rem;
+            transition: all 0.3s ease;
+            display: none;
+        }
+        
+        .drop-zone.active {
+            display: block;
+            border-color: var(--accent);
+            background: rgba(233, 69, 96, 0.1);
+        }
+        
+        .drop-zone.dragover {
+            background: rgba(233, 69, 96, 0.2);
+        }
+        
+        /* Input Area */
+        .input-area {
+            display: flex;
+            gap: 0.5rem;
+            padding: 1rem;
+            background: var(--bg-secondary);
+            border-radius: 1rem;
+            align-items: flex-end;
+        }
+        
+        .input-area textarea {
+            flex: 1;
+            background: var(--bg-primary);
+            border: 1px solid var(--bg-tertiary);
+            border-radius: 0.5rem;
+            padding: 0.75rem;
+            color: var(--text-primary);
+            font-size: 1rem;
+            resize: none;
+            min-height: 50px;
+            max-height: 150px;
+        }
+        
+        .input-area textarea:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+        
+        .btn {
+            padding: 0.75rem 1rem;
+            border: none;
+            border-radius: 0.5rem;
+            cursor: pointer;
+            font-size: 1.25rem;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 50px;
+            height: 50px;
+        }
+        
+        .btn-primary {
+            background: var(--accent);
+            color: white;
+        }
+        
+        .btn-primary:hover { background: #d63050; }
+        
+        .btn-secondary {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+        }
+        
+        .btn-secondary:hover { background: #1a4a80; }
+        
+        .btn-mic {
+            background: var(--bg-tertiary);
+        }
+        
+        .btn-mic.recording {
+            background: var(--accent);
+            animation: pulse 1s infinite;
+        }
+        
+        .btn-mic.live {
+            background: var(--success);
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        
+        /* Sidebar: Agents */
+        .sidebar {
+            width: 300px;
+            background: var(--bg-secondary);
+            border-left: 1px solid var(--bg-tertiary);
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .sidebar h2 {
+            padding: 1rem;
+            font-size: 1rem;
+            border-bottom: 1px solid var(--bg-tertiary);
+        }
+        
+        .agent-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0.5rem;
+        }
+        
+        .agent-card {
+            background: var(--bg-primary);
+            border-radius: 0.5rem;
+            padding: 0.75rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        .agent-card .name {
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .agent-card .meta {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-top: 0.25rem;
+        }
+        
+        .agent-status {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--success);
+        }
+        
+        .agent-status.stopped { background: var(--text-secondary); }
+        
+        /* Voice Visualizer */
+        .visualizer {
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            padding: 0.5rem;
+        }
+        
+        .visualizer-bar {
+            width: 4px;
+            background: var(--accent);
+            border-radius: 2px;
+            transition: height 0.1s ease;
+        }
+        
+        /* Mode Toggle */
+        .mode-toggle {
+            display: flex;
+            gap: 0.5rem;
+            padding: 0.5rem;
+            background: var(--bg-primary);
+            border-radius: 0.5rem;
+        }
+        
+        .mode-toggle button {
+            flex: 1;
+            padding: 0.5rem;
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            cursor: pointer;
+            border-radius: 0.25rem;
+            font-size: 0.85rem;
+        }
+        
+        .mode-toggle button.active {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+        }
+        
+        /* File preview */
+        .file-preview {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            padding: 0.5rem 0;
+        }
+        
+        .file-chip {
+            background: var(--bg-tertiary);
+            padding: 0.25rem 0.75rem;
+            border-radius: 1rem;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .file-chip button {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>
+            🤖 Agent Orchestrator
+            <span class="status-indicator" id="statusIndicator"></span>
+        </h1>
+        <div class="mode-toggle">
+            <button id="btnPTT" class="active">Push-to-Talk</button>
+            <button id="btnLive">Live Mode</button>
+        </div>
+    </header>
+    
+    <div class="main-container">
+        <div class="chat-container">
+            <div class="chat-messages" id="chatMessages">
+                <div class="message system">
+                    Welcome! Type, speak, or drop files to interact.
+                </div>
+            </div>
+            
+            <div class="drop-zone" id="dropZone">
+                📁 Drop files here (images, documents)
+            </div>
+            
+            <div class="file-preview" id="filePreview"></div>
+            
+            <div class="visualizer" id="visualizer" style="display: none;">
+                <!-- Audio visualization bars -->
+            </div>
+            
+            <div class="input-area">
+                <button class="btn btn-secondary" id="btnAttach" title="Attach file">📎</button>
+                <textarea id="textInput" placeholder="Type a message... (Enter to send)" rows="1"></textarea>
+                <button class="btn btn-mic" id="btnMic" title="Hold to talk">🎤</button>
+                <button class="btn btn-primary" id="btnSend" title="Send">➤</button>
+            </div>
+        </div>
+        
+        <div class="sidebar">
+            <h2>🤖 Active Agents</h2>
+            <div class="agent-list" id="agentList">
+                <!-- Agent cards populated dynamically -->
+            </div>
+        </div>
+    </div>
+    
+    <input type="file" id="fileInput" multiple hidden>
+    
+    <script>
+        // ============================================================
+        // State
+        // ============================================================
+        const state = {
+            ws: null,
+            connected: false,
+            mode: 'ptt', // 'ptt' or 'live'
+            recording: false,
+            mediaRecorder: null,
+            audioContext: null,
+            pendingFiles: [],
+            agents: []
+        };
+        
+        // ============================================================
+        // DOM Elements
+        // ============================================================
+        const $ = (id) => document.getElementById(id);
+        const chatMessages = $('chatMessages');
+        const textInput = $('textInput');
+        const btnSend = $('btnSend');
+        const btnMic = $('btnMic');
+        const btnAttach = $('btnAttach');
+        const btnPTT = $('btnPTT');
+        const btnLive = $('btnLive');
+        const fileInput = $('fileInput');
+        const dropZone = $('dropZone');
+        const filePreview = $('filePreview');
+        const agentList = $('agentList');
+        const statusIndicator = $('statusIndicator');
+        const visualizer = $('visualizer');
+        
+        // ============================================================
+        // WebSocket Connection
+        // ============================================================
+        function connect() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.hostname}:8000/ws/realtime`;
+            
+            state.ws = new WebSocket(wsUrl);
+            
+            state.ws.onopen = () => {
+                state.connected = true;
+                statusIndicator.classList.add('connected');
+                addMessage('system', 'Connected to orchestrator');
+            };
+            
+            state.ws.onclose = () => {
+                state.connected = false;
+                statusIndicator.classList.remove('connected');
+                addMessage('system', 'Disconnected. Reconnecting...');
+                setTimeout(connect, 3000);
+            };
+            
+            state.ws.onerror = (err) => {
+                console.error('WebSocket error:', err);
+            };
+            
+            state.ws.onmessage = (event) => {
+                handleServerMessage(JSON.parse(event.data));
+            };
+        }
+        
+        // ============================================================
+        // Handle Server Messages
+        // ============================================================
+        function handleServerMessage(msg) {
+            console.log('Server:', msg.type, msg);
+            
+            switch (msg.type) {
+                case 'response.audio_transcript.delta':
+                    // Streaming transcript
+                    updateStreamingMessage('assistant', msg.delta);
+                    break;
+                    
+                case 'response.audio_transcript.done':
+                    // Final transcript
+                    finalizeStreamingMessage();
+                    break;
+                    
+                case 'response.text.delta':
+                    updateStreamingMessage('assistant', msg.delta);
+                    break;
+                    
+                case 'response.text.done':
+                    finalizeStreamingMessage();
+                    break;
+                    
+                case 'response.audio.delta':
+                    // Play audio chunk
+                    playAudioChunk(msg.delta);
+                    break;
+                    
+                case 'input_audio_buffer.speech_started':
+                    addMessage('system', '🎤 Listening...');
+                    break;
+                    
+                case 'input_audio_buffer.speech_stopped':
+                    // Speech ended
+                    break;
+                    
+                case 'conversation.item.input_audio_transcription.completed':
+                    addMessage('user', msg.transcript, true);
+                    break;
+                    
+                case 'response.function_call_arguments.done':
+                    addMessage('system', `⚡ Calling: ${msg.name}`);
+                    break;
+                    
+                case 'error':
+                    addMessage('system', `❌ Error: ${msg.error?.message || 'Unknown error'}`);
+                    break;
+            }
+        }
+        
+        // ============================================================
+        // Messages UI
+        // ============================================================
+        let streamingMessageEl = null;
+        
+        function addMessage(role, content, isTranscript = false) {
+            const div = document.createElement('div');
+            div.className = `message ${role}`;
+            div.textContent = content;
+            if (isTranscript) {
+                div.innerHTML = `<span class="transcript">🎤 ${content}</span>`;
+            }
+            chatMessages.appendChild(div);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            return div;
+        }
+        
+        function updateStreamingMessage(role, delta) {
+            if (!streamingMessageEl) {
+                streamingMessageEl = addMessage(role, '');
+            }
+            streamingMessageEl.textContent += delta;
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+        
+        function finalizeStreamingMessage() {
+            streamingMessageEl = null;
+        }
+        
+        // ============================================================
+        // Send Text Message
+        // ============================================================
+        function sendTextMessage() {
+            const text = textInput.value.trim();
+            if (!text || !state.connected) return;
+            
+            addMessage('user', text);
+            textInput.value = '';
+            
+            // Send to Azure Realtime
+            state.ws.send(JSON.stringify({
+                type: 'conversation.item.create',
+                item: {
+                    type: 'message',
+                    role: 'user',
+                    content: [{ type: 'input_text', text }]
+                }
+            }));
+            
+            state.ws.send(JSON.stringify({ type: 'response.create' }));
+        }
+        
+        // ============================================================
+        // Audio Recording
+        // ============================================================
+        async function startRecording() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                state.audioContext = new AudioContext({ sampleRate: 24000 });
+                
+                const source = state.audioContext.createMediaStreamSource(stream);
+                const processor = state.audioContext.createScriptProcessor(4096, 1, 1);
+                
+                processor.onaudioprocess = (e) => {
+                    if (state.recording && state.connected) {
+                        const inputData = e.inputBuffer.getChannelData(0);
+                        const pcm16 = floatTo16BitPCM(inputData);
+                        const base64 = btoa(String.fromCharCode(...new Uint8Array(pcm16)));
+                        
+                        state.ws.send(JSON.stringify({
+                            type: 'input_audio_buffer.append',
+                            audio: base64
+                        }));
+                    }
+                };
+                
+                source.connect(processor);
+                processor.connect(state.audioContext.destination);
+                
+                state.recording = true;
+                btnMic.classList.add('recording');
+                visualizer.style.display = 'flex';
+                
+            } catch (err) {
+                console.error('Microphone error:', err);
+                addMessage('system', '❌ Microphone access denied');
+            }
+        }
+        
+        function stopRecording() {
+            if (state.audioContext) {
+                state.audioContext.close();
+                state.audioContext = null;
+            }
+            state.recording = false;
+            btnMic.classList.remove('recording');
+            visualizer.style.display = 'none';
+            
+            if (state.connected) {
+                state.ws.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
+            }
+        }
+        
+        function floatTo16BitPCM(float32Array) {
+            const buffer = new ArrayBuffer(float32Array.length * 2);
+            const view = new DataView(buffer);
+            for (let i = 0; i < float32Array.length; i++) {
+                const s = Math.max(-1, Math.min(1, float32Array[i]));
+                view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+            }
+            return buffer;
+        }
+        
+        // ============================================================
+        // Audio Playback
+        // ============================================================
+        const audioQueue = [];
+        let isPlaying = false;
+        
+        function playAudioChunk(base64) {
+            const binary = atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) {
+                bytes[i] = binary.charCodeAt(i);
+            }
+            audioQueue.push(bytes);
+            if (!isPlaying) playNextChunk();
+        }
+        
+        async function playNextChunk() {
+            if (audioQueue.length === 0) {
+                isPlaying = false;
+                return;
+            }
+            isPlaying = true;
+            const chunk = audioQueue.shift();
+            
+            const ctx = new AudioContext({ sampleRate: 24000 });
+            const buffer = ctx.createBuffer(1, chunk.length / 2, 24000);
+            const channelData = buffer.getChannelData(0);
+            
+            const view = new DataView(chunk.buffer);
+            for (let i = 0; i < chunk.length / 2; i++) {
+                channelData[i] = view.getInt16(i * 2, true) / 0x8000;
+            }
+            
+            const source = ctx.createBufferSource();
+            source.buffer = buffer;
+            source.connect(ctx.destination);
+            source.onended = () => {
+                ctx.close();
+                playNextChunk();
+            };
+            source.start();
+        }
+        
+        // ============================================================
+        // File Handling
+        // ============================================================
+        function handleFiles(files) {
+            for (const file of files) {
+                state.pendingFiles.push(file);
+                
+                const chip = document.createElement('div');
+                chip.className = 'file-chip';
+                chip.innerHTML = `
+                    📄 ${file.name}
+                    <button onclick="removeFile('${file.name}')">&times;</button>
+                `;
+                filePreview.appendChild(chip);
+                
+                // Upload to backend
+                uploadFile(file);
+            }
+        }
+        
+        async function uploadFile(file) {
+            const formData = new FormData();
+            formData.append('file', file);
+            
+            try {
+                const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                const data = await res.json();
+                addMessage('system', `📎 Uploaded: ${file.name}`);
+            } catch (err) {
+                addMessage('system', `❌ Upload failed: ${file.name}`);
+            }
+        }
+        
+        function removeFile(name) {
+            state.pendingFiles = state.pendingFiles.filter(f => f.name !== name);
+            filePreview.innerHTML = '';
+            state.pendingFiles.forEach(f => {
+                const chip = document.createElement('div');
+                chip.className = 'file-chip';
+                chip.innerHTML = `📄 ${f.name} <button onclick="removeFile('${f.name}')">&times;</button>`;
+                filePreview.appendChild(chip);
+            });
+        }
+        
+        // ============================================================
+        // Agent List
+        // ============================================================
+        async function refreshAgents() {
+            try {
+                const res = await fetch('/api/agents');
+                const data = await res.json();
+                state.agents = data.agents;
+                renderAgents();
+            } catch (err) {
+                console.error('Failed to fetch agents:', err);
+            }
+        }
+        
+        function renderAgents() {
+            agentList.innerHTML = state.agents.map(a => `
+                <div class="agent-card">
+                    <div class="name">
+                        <span class="agent-status ${a.status}"></span>
+                        ${a.name}
+                    </div>
+                    <div class="meta">${a.type} • ${a.model}</div>
+                </div>
+            `).join('');
+        }
+        
+        // ============================================================
+        // Event Listeners
+        // ============================================================
+        
+        // Text input
+        textInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendTextMessage();
+            }
+        });
+        
+        btnSend.addEventListener('click', sendTextMessage);
+        
+        // Mic button (push-to-talk)
+        btnMic.addEventListener('mousedown', () => {
+            if (state.mode === 'ptt') startRecording();
+        });
+        
+        btnMic.addEventListener('mouseup', () => {
+            if (state.mode === 'ptt') stopRecording();
+        });
+        
+        btnMic.addEventListener('mouseleave', () => {
+            if (state.mode === 'ptt' && state.recording) stopRecording();
+        });
+        
+        // Live mode toggle
+        btnMic.addEventListener('click', () => {
+            if (state.mode === 'live') {
+                if (state.recording) {
+                    stopRecording();
+                    btnMic.classList.remove('live');
+                } else {
+                    startRecording();
+                    btnMic.classList.add('live');
+                }
+            }
+        });
+        
+        // Mode toggle buttons
+        btnPTT.addEventListener('click', () => {
+            state.mode = 'ptt';
+            btnPTT.classList.add('active');
+            btnLive.classList.remove('active');
+            if (state.recording) stopRecording();
+        });
+        
+        btnLive.addEventListener('click', () => {
+            state.mode = 'live';
+            btnLive.classList.add('active');
+            btnPTT.classList.remove('active');
+        });
+        
+        // File attach
+        btnAttach.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+        
+        // Drag and drop
+        document.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('active', 'dragover');
+        });
+        
+        document.addEventListener('dragleave', (e) => {
+            if (!e.relatedTarget) {
+                dropZone.classList.remove('active', 'dragover');
+            }
+        });
+        
+        document.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('active', 'dragover');
+            if (e.dataTransfer.files.length) {
+                handleFiles(e.dataTransfer.files);
+            }
+        });
+        
+        // ============================================================
+        // Initialize
+        // ============================================================
+        connect();
+        refreshAgents();
+        setInterval(refreshAgents, 5000);
+    </script>
+</body>
+</html>
